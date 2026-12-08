@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh.md)
 
-Plugins installed into DSH do not all follow the app's own release train. This plugin watches them for you: every 24 hours it sweeps the profile and keeps a small badge in the bottom-right corner. When something is behind, the badge shows how many; open it to see how far each plugin lags, then update one row — or everything — with one click.
+Plugins installed into DSH do not all follow the app's own release train. This plugin watches them for you: every 24 hours it sweeps the profile and keeps a small badge in the bottom-right corner. When something is behind, the badge shows how many; open it to see how far each plugin lags, hover a row for a one-line note on what the update changes, then update one row — or everything — with one click.
 
 **Nothing installs without your click.**
 
@@ -57,6 +57,18 @@ The footer's primary button walks every row that can be updated on the spot, one
 The panel shows `Updating <name> (3/5)` while it works. The request that starts the batch returns immediately — installing five packages takes longer than a request may live — and progress is read from the host's state the panel already polls.
 
 When it finishes, the footer reports the outcome: how many were installed, or which one failed and why. **Nothing installs without your click.**
+
+## Hover for the update notes
+
+With the panel open, resting the pointer on any pending row floats a one-sentence summary above it describing what the update changes; moving away or scrolling the list hides it.
+
+The summary is found in order:
+
+1. Registry plugins: the packument names the target version's GitHub repository; the release tagged with that exact version is read, and its first substantive line is picked for the interface language (bilingual bodies pick each language separately).
+2. Git plugins: the newest commit subject between the two pinned commits.
+3. Otherwise the tooltip says "No release notes" — it never shows notes from an unrelated version.
+
+Summaries are fetched once per panel open, cached in the profile until the target version moves, and retried on the next open after a failure. Everything here is read-only.
 
 ## Why some rows have no Update button
 

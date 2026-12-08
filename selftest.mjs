@@ -133,6 +133,8 @@ const windowStub = {
       loaded = entry
     },
   },
+  innerWidth: 1600,
+  innerHeight: 1000,
 }
 
 const run = new Function('window', 'document', 'globalThis', `${source}\nreturn window.__ModuleLoader__;`)
@@ -512,6 +514,58 @@ console.log('update-all result')
   const zhKeys = Object.keys(zhDict).sort()
   const enKeys = Object.keys(enDict).sort()
   ok(zhKeys.join() === enKeys.join(), 'zh and en dictionaries cover the same keys')
+}
+
+console.log('hover summary tooltip')
+{
+  // The tooltip reads the host's summary map, one line per pending plugin,
+  // keyed by the target it was read for. Overrides: [state, open, busy,
+  // notice, failure, offline, localeId, tipsDone, hover].
+  const withSummaries = {
+    ...report,
+    summaries: {
+      dshmarket: { key: '1.74.0', en: 'Add vendor filters to the market list.', zh: '插件市场新增按厂商筛选。', text: '' },
+    },
+  }
+  const anchor = { name: 'dshmarket', top: 600, right: 1560 }
+
+  const plain = render([withSummaries, true, '', '', '', false, 'zh-CN', false, null])
+  const row = byClass(plain, 'dsh-un-row').find((r) => text(r).includes('dshmarket'))
+  ok(row !== undefined && typeof row.props?.onMouseEnter === 'function' && typeof row.props?.onMouseLeave === 'function',
+    'update rows carry hover handlers')
+  ok(byClass(plain, 'dsh-un-tip').length === 0, 'no tooltip before a hover')
+
+  const hovered = render([withSummaries, true, '', '', '', false, 'zh-CN', false, anchor])
+  const tip = byClass(hovered, 'dsh-un-tip')[0]
+  ok(tip !== undefined, 'a hovered row shows the tooltip')
+  ok(tip?.props?.role === 'tooltip', 'the tooltip is labelled as one')
+  ok(text(tip) === '插件市场新增按厂商筛选。', 'the zh locale prefers the Chinese summary line')
+  ok(String(tip?.props?.style?.right ?? '').endsWith('px') && String(tip?.props?.style?.bottom ?? '').endsWith('px'),
+    'the tooltip is positioned above the row anchor')
+
+  const english = render([withSummaries, true, '', '', '', false, 'en-US', false, anchor])
+  ok(text(byClass(english, 'dsh-un-tip')[0]) === 'Add vendor filters to the market list.',
+    'the en locale prefers the English line')
+
+  const loading = render([withSummaries, true, '', '', '', false, 'zh-CN', false, { name: 'dsh-context', top: 600, right: 1560 }])
+  ok(text(byClass(loading, 'dsh-un-tip')[0]) === '正在获取更新说明…', 'a row without its summary yet says so while fetching')
+
+  const none = render([withSummaries, true, '', '', '', false, 'zh-CN', true, { name: 'dsh-context', top: 600, right: 1560 }])
+  ok(text(byClass(none, 'dsh-un-tip')[0]) === '暂无更新说明', 'a summary the sources could not provide says so once settled')
+
+  // A summary keyed to an older target (the pending version moved after a
+  // re-sweep) must not show stale notes for a different release.
+  const stale = render([withSummaries, true, '', '', '', false, 'zh-CN', true, { name: 'dsh-code-nav', top: 600, right: 1560 }])
+  ok(text(byClass(stale, 'dsh-un-tip')[0]) === '暂无更新说明', 'a summary keyed to another target is treated as absent')
+
+  const closed = render([withSummaries, false, '', '', '', false, 'zh-CN', true, anchor])
+  ok(byClass(closed, 'dsh-un-tip').length === 0, 'the closed panel never shows a tooltip')
+
+  const emptyLine = render([
+    { ...report, summaries: { dshmarket: { key: '1.74.0', en: '', zh: '', text: '' } } },
+    true, '', '', '', false, 'zh-CN', true, anchor,
+  ])
+  ok(text(byClass(emptyLine, 'dsh-un-tip')[0]) === '暂无更新说明', 'an empty summary line falls back to the none copy')
 }
 
 console.log(failures === 0 ? '\nall client checks passed' : `\n${failures} check(s) failed`)

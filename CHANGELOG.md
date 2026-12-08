@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.3.0 — 2026-12-09
+
+新增「悬停看更新内容」：点开面板后，鼠标停在待更新插件行上会浮出一句话摘要，移开即隐藏。
+
+**问题**：面板只告诉「谁落后了、落后到哪个版本」，不说**这次更新改了什么**。装不装全凭版本号猜——尤其大版本号跳变时，不知道是安全修复还是界面微调。
+
+**改动**：
+
+- `lib/index.js`
+  - 新增导出纯函数 `normalizeRepo(value)`：把 packument / manifest 里五花八门的
+    GitHub 仓库写法（`git+https://…git`、`github:o/r`、带 `#commit`、SSH、子路径）统一成
+    `owner/repo`，非 GitHub 返回空串。
+  - 新增导出纯函数 `releaseSummary(body)`：从 release 正文里按语言分节取「第一句有内容的话」——
+    链接还原成文字、`**加粗**`/`` `代码` `` 去标记、行尾 `#123 · #456` 引用串剥掉、
+    `npm:` / `Update from` / 纯链接这类样板行跳过，超 160 字截断加 `…`。
+    返回 `{ en, zh, text }`：语言标题（`### English` / `### 简体中文` / `## 中文说明`）定分节，
+    标题前的行落 `text` 兜底。
+  - sweep 时把 `listVersions` 应答的 registry URL 记到更新条目上，摘要拉 packument 走同一镜像，
+    不悄悄换源。
+  - 新增摘要获取：registry 更新 → packument 读目标版本的 `repository` → GitHub Releases 按
+    tag（`v` 前缀容错）精确匹配版本；git 更新 → compare API 取两 pin 之间最新一条提交主题。
+    6 秒超时；**成功结果随缓存落盘**（按目标版本/commit 失效），失败不缓存、下次开面板重试。
+  - 路由新增 `action: 'summaries'`：并行补齐缺失摘要后返回整份 state；state 新增
+    `summaries`（name → `{ key, en, zh, text, at }`）与 `summariesAt`（本轮抓取完成时间）。
+    sweep 会清掉目标已不在列表里的旧摘要。
+- `lib/client.js`
+  - 面板打开（或面板开着时待更新数量变化）就 POST 一次 `summaries`；行 `mouseenter` 记下
+    锚点盒子，`mouseleave` 清掉，列表滚动也会收起浮层。
+  - 浮层 `.dsh-un-tip`：`position: fixed`（逃出面板 `overflow` 裁剪）、`pointer-events: none`
+    （不挡鼠标）、右对齐锚点右缘、贴在行上方（面板在右下角），`role="tooltip"`。
+  - 文案选择：zh 环境先取 `zh` 再退 `text`、`en`；en 环境相反。「正在获取更新说明…」只显示到
+    请求落定为止（宿主 `summariesAt` 或本地请求完结），之后没有摘要就显示「暂无更新说明」，
+    永远不会停在加载文案上。
+- 测试：`host-test.mjs` 新增 `normalizeRepo`（10 例）与 `releaseSummary`（8 例，正文形状抄自
+  dsh-mnemon / dsh-web / dshmarket 的真实 release）；`selftest.mjs` 新增 `hover summary tooltip`
+  一段 11 条断言（悬停处理、定位、双语选择、loading/none 边界、过期 key、面板关闭）。
+
+**测试**：`node selftest.mjs` 与 `node host-test.mjs` 全绿；另用真实 npm + GitHub 跑通端到端
+（dsh-mnemon 0.5.63 抓到双语首行，dshmarket 无可用说明时优雅回退）。
+
 ## 0.2.0 — 2026-11-23
 
 新增「全部更新」，角标改为常驻。

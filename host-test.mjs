@@ -12,8 +12,10 @@ import {
   compareVersions,
   describeFailure,
   isPrerelease,
+  normalizeRepo,
   readGitDependencies,
   readPinnedCommits,
+  releaseSummary,
   resolveProfileDir,
 } from './lib/index.js'
 
@@ -141,6 +143,101 @@ const commits = readPinnedCommits(real.dir)
 check('lockfile pins are discovered', commits instanceof Map, `${commits.size}`)
 for (const [name, pin] of commits) {
   check(`${name} pin is a full sha`, /^[0-9a-f]{40}$/.test(pin.commit), pin.commit)
+}
+
+console.log('normalizeRepo')
+{
+  const cases = [
+    ['git+https://github.com/omdsh-dev/dsh-mnemon.git', 'omdsh-dev/dsh-mnemon'],
+    ['https://github.com/zhu1090093659/dsh-web.git', 'zhu1090093659/dsh-web'],
+    ['github:AnakinCao/dsh-code-nav', 'AnakinCao/dsh-code-nav'],
+    [
+      'https://github.com/be-lu-ga/dsh-release-radar#0d34d27a391be14b289f687e0c96bae82891c82c',
+      'be-lu-ga/dsh-release-radar',
+    ],
+    ['git+ssh://git@github.com:a/b.git', 'a/b'],
+    ['https://github.com/a/b/releases/tag/v1.2.3', 'a/b'],
+    ['https://gitlab.com/group/project', ''],
+    ['https://github.com/solo', ''],
+    ['', ''],
+    [undefined, ''],
+  ]
+  for (const [value, expected] of cases) {
+    check(`${value} -> ${expected || "''"}`, normalizeRepo(value) === expected, normalizeRepo(value))
+  }
+}
+
+console.log('releaseSummary')
+{
+  // Shapes copied from real release bodies: a bilingual body with pull-request
+  // link runs, a single-prose body without language headings, a body that
+  // opens with boilerplate, and an over-long bullet.
+  const bilingual = [
+    '## dsh-mnemon v0.5.63',
+    '',
+    '### English',
+    '',
+    '- In **Save to memory**, the destination picker now shares a row with its label. [#790](https://github.com/omdsh-dev/dsh-mnemon/pull/790) · [#791](https://github.com/omdsh-dev/dsh-mnemon/pull/791)',
+    '- Second English bullet stays unpicked',
+    '',
+    '### 简体中文',
+    '',
+    '- **存入记忆**的目标选择器与「保存到」标签现在位于同一行。 [#794](https://github.com/omdsh-dev/dsh-mnemon/pull/794)',
+    '',
+    'Update from **Memory System → Status → Versions → Update**. / 在**记忆系统**中升级。',
+    '',
+    '[Changelog](https://github.com/omdsh-dev/dsh-mnemon/blob/v0.5.63/CHANGELOG.md) · [更新日志](https://example.com/zh)',
+  ].join('\n')
+  const got = releaseSummary(bilingual)
+  check(
+    'the English section yields its first bullet, links and refs stripped',
+    got.en === 'In Save to memory, the destination picker now shares a row with its label.',
+    JSON.stringify(got.en),
+  )
+  check(
+    'the Chinese section yields its first bullet',
+    got.zh === '存入记忆的目标选择器与「保存到」标签现在位于同一行。',
+    JSON.stringify(got.zh),
+  )
+  check('upgrade instructions are not picked as a summary', got.text === '', JSON.stringify(got.text))
+
+  const prose = [
+    '# 0.4.22',
+    '',
+    '本版将全仓 SDK 基线推进到 `@deepseek-ai/dsh@0.2.3-alpha.2` 并完成对应插件适配，同时带来任务看板执行内容快照。',
+  ].join('\n')
+  const gotProse = releaseSummary(prose)
+  check(
+    'a body without language headings lands in text',
+    gotProse.text.startsWith('本版将全仓 SDK 基线推进到') && !gotProse.text.includes('`'),
+    JSON.stringify(gotProse.text),
+  )
+
+  const boilerplate = [
+    'npm: https://www.npmjs.com/package/dshmarket/v/1.87.0 · dist-tag: latest',
+    '',
+    '## What changed',
+    '- New plugin categories',
+  ].join('\n')
+  const gotBoilerplate = releaseSummary(boilerplate)
+  check(
+    'boilerplate npm lines are skipped',
+    gotBoilerplate.text === 'New plugin categories' && gotBoilerplate.en === '' && gotBoilerplate.zh === '',
+    JSON.stringify(gotBoilerplate),
+  )
+
+  const refs = '- 修复了导出错误 #2080 · #2081'
+  const gotRefs = releaseSummary(refs)
+  check('trailing issue references are stripped', gotRefs.text === '修复了导出错误', JSON.stringify(gotRefs.text))
+
+  const gotLong = releaseSummary(`- ${'很'.repeat(300)}`)
+  check(
+    'over-long lines are cut to one sentence with an ellipsis',
+    gotLong.text.length === 160 && gotLong.text.endsWith('…'),
+    String(gotLong.text.length),
+  )
+
+  check('an empty body yields nothing', JSON.stringify(releaseSummary('')) === '{"en":"","zh":"","text":""}')
 }
 
 console.log('')
